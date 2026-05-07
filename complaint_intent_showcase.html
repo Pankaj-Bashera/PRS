@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Complaint Intent Analysis</title>
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:wght@300;400;500&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg: #09090f;
+    --surface: #12121d;
+    --card: #1a1a2e;
+    --border: #2a2a45;
+    --accent: #7c6aff;
+    --accent2: #ff6a8a;
+    --accent3: #4af0c4;
+    --text: #e8e8f5;
+    --muted: #6b6b9a;
+    --mono: 'DM Mono', monospace;
+    --sans: 'Syne', sans-serif;
+  }
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE OVERLAY ─── */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+    opacity: 0.4;
+  }
+
+  /* ── HERO ─────────────────────────────────────────────────────────── */
+  .hero {
+    position: relative;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    text-align: center;
+    padding: 6rem 2rem 4rem;
+    overflow: hidden;
+  }
+
+  .hero-glow {
+    position: absolute;
+    width: 700px;
+    height: 700px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(124,106,255,0.18) 0%, transparent 70%);
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    pointer-events: none;
+  }
+
+  .hero-glow2 {
+    position: absolute;
+    width: 400px;
+    height: 400px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255,106,138,0.12) 0%, transparent 70%);
+    top: 30%;
+    left: 65%;
+    pointer-events: none;
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--accent3);
+    border: 1px solid rgba(74,240,196,0.3);
+    background: rgba(74,240,196,0.06);
+    padding: 6px 14px;
+    border-radius: 100px;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    margin-bottom: 2rem;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.1s forwards;
+  }
+
+  .badge::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent3);
+    box-shadow: 0 0 8px var(--accent3);
+    animation: pulse 2s ease infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.3; }
+  }
+
+  h1 {
+    font-size: clamp(2.5rem, 6vw, 5rem);
+    font-weight: 800;
+    line-height: 1.05;
+    letter-spacing: -0.03em;
+    max-width: 800px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.2s forwards;
+  }
+
+  h1 span.hl {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .hero-desc {
+    margin-top: 1.5rem;
+    font-family: var(--mono);
+    font-size: 0.95rem;
+    color: var(--muted);
+    max-width: 520px;
+    line-height: 1.8;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.35s forwards;
+  }
+
+  .hero-stats {
+    display: flex;
+    gap: 3rem;
+    margin-top: 3.5rem;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.5s forwards;
+  }
+
+  .stat {
+    text-align: center;
+  }
+
+  .stat-num {
+    font-size: 2.2rem;
+    font-weight: 700;
+    color: var(--accent);
+    display: block;
+    line-height: 1;
+  }
+
+  .stat-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    margin-top: 4px;
+  }
+
+  .scroll-hint {
+    position: absolute;
+    bottom: 2.5rem;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    color: var(--muted);
+    letter-spacing: 0.15em;
+    text-transform: uppercase;
+    animation: fadeUp 1s ease 1s both;
+  }
+
+  .scroll-line {
+    width: 1px;
+    height: 40px;
+    background: linear-gradient(to bottom, var(--accent), transparent);
+    animation: scrollDrop 2s ease infinite;
+  }
+
+  @keyframes scrollDrop {
+    0% { transform: scaleY(0); transform-origin: top; }
+    50% { transform: scaleY(1); transform-origin: top; }
+    51% { transform: scaleY(1); transform-origin: bottom; }
+    100% { transform: scaleY(0); transform-origin: bottom; }
+  }
+
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  /* ── SECTION WRAPPER ──────────────────────────────────────────────── */
+  section {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 5rem 2rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .section-label {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    margin-bottom: 0.75rem;
+  }
+
+  h2 {
+    font-size: clamp(1.8rem, 3.5vw, 2.8rem);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    margin-bottom: 1rem;
+    line-height: 1.1;
+  }
+
+  .section-sub {
+    font-family: var(--mono);
+    font-size: 0.85rem;
+    color: var(--muted);
+    line-height: 1.8;
+    max-width: 560px;
+    margin-bottom: 3rem;
+  }
+
+  /* ── PIPELINE STEPS ───────────────────────────────────────────────── */
+  .pipeline {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 1.5px;
+    position: relative;
+  }
+
+  .pipeline::before {
+    content: '';
+    position: absolute;
+    left: 28px;
+    top: 0;
+    bottom: 0;
+    width: 1px;
+    background: linear-gradient(to bottom, var(--accent), var(--accent2), transparent);
+  }
+
+  .step {
+    display: grid;
+    grid-template-columns: 56px 1fr;
+    gap: 1.5rem;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.5rem;
+    margin-bottom: 1px;
+    transition: border-color 0.3s, transform 0.3s;
+    cursor: default;
+    opacity: 0;
+    transform: translateX(-20px);
+  }
+
+  .step.visible {
+    animation: slideIn 0.5s ease forwards;
+  }
+
+  @keyframes slideIn {
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .step:hover {
+    border-color: var(--accent);
+    transform: translateX(4px);
+  }
+
+  .step-num {
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    font-weight: 500;
+    color: #fff;
+    flex-shrink: 0;
+    align-self: start;
+  }
+
+  .step-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.4rem;
+    color: var(--text);
+  }
+
+  .step-desc {
+    font-family: var(--mono);
+    font-size: 0.78rem;
+    color: var(--muted);
+    line-height: 1.7;
+  }
+
+  .step-tag {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    background: rgba(124,106,255,0.12);
+    color: var(--accent);
+    border: 1px solid rgba(124,106,255,0.25);
+    padding: 2px 8px;
+    border-radius: 4px;
+    margin-top: 8px;
+    margin-right: 4px;
+  }
+
+  /* ── CLUSTERS GRID ────────────────────────────────────────────────── */
+  .clusters-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+    gap: 1rem;
+  }
+
+  .cluster-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.25rem;
+    transition: transform 0.3s, border-color 0.3s, box-shadow 0.3s;
+    cursor: default;
+    opacity: 0;
+  }
+
+  .cluster-card.visible {
+    animation: fadeUp 0.5s ease forwards;
+  }
+
+  .cluster-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--accent);
+    box-shadow: 0 8px 32px rgba(124,106,255,0.15);
+  }
+
+  .cluster-header {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 0.75rem;
+  }
+
+  .cluster-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .cluster-id {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    letter-spacing: 0.1em;
+  }
+
+  .cluster-intent {
+    font-size: 0.88rem;
+    font-weight: 600;
+    margin-bottom: 0.6rem;
+    line-height: 1.3;
+  }
+
+  .cluster-keywords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .kw {
+    font-family: var(--mono);
+    font-size: 0.6rem;
+    background: rgba(255,255,255,0.04);
+    color: var(--muted);
+    padding: 2px 7px;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+
+  .cluster-count {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--accent3);
+    margin-top: 0.75rem;
+  }
+
+  /* ── METRICS ─────────────────────────────────────────────────────── */
+  .metrics-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1.5rem;
+    margin-bottom: 3rem;
+  }
+
+  @media (max-width: 680px) {
+    .metrics-row { grid-template-columns: 1fr; }
+    .hero-stats { flex-direction: column; gap: 1.5rem; }
+  }
+
+  .metric-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 1.75rem;
+    text-align: center;
+    opacity: 0;
+    transition: transform 0.3s, border-color 0.3s;
+  }
+
+  .metric-card.visible {
+    animation: fadeUp 0.5s ease forwards;
+  }
+
+  .metric-card:hover {
+    transform: translateY(-4px);
+    border-color: var(--accent2);
+  }
+
+  .metric-value {
+    font-size: 2.5rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    display: block;
+    line-height: 1;
+    margin-bottom: 0.5rem;
+  }
+
+  .metric-label {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.1em;
+  }
+
+  /* ── ALGO COMPARISON ─────────────────────────────────────────────── */
+  .algo-row {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 1rem;
+  }
+
+  @media (max-width: 680px) { .algo-row { grid-template-columns: 1fr; } }
+
+  .algo-card {
+    border-radius: 12px;
+    padding: 1.5rem;
+    border: 1px solid var(--border);
+    background: var(--card);
+    opacity: 0;
+  }
+
+  .algo-card.visible { animation: fadeUp 0.5s ease forwards; }
+
+  .algo-name {
+    font-size: 1rem;
+    font-weight: 700;
+    margin-bottom: 0.5rem;
+  }
+
+  .algo-desc {
+    font-family: var(--mono);
+    font-size: 0.75rem;
+    color: var(--muted);
+    line-height: 1.7;
+    margin-bottom: 1rem;
+  }
+
+  .algo-result {
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    border-left: 2px solid var(--accent3);
+    padding-left: 10px;
+    color: var(--accent3);
+    line-height: 1.6;
+  }
+
+  /* ── INTERACTIVE DEMO ────────────────────────────────────────────── */
+  .demo-box {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 2rem;
+    max-width: 700px;
+    margin: 0 auto;
+  }
+
+  .demo-title {
+    font-size: 1rem;
+    font-weight: 600;
+    margin-bottom: 0.5rem;
+  }
+
+  .demo-sub {
+    font-family: var(--mono);
+    font-size: 0.72rem;
+    color: var(--muted);
+    margin-bottom: 1.25rem;
+  }
+
+  .demo-select {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 1.5rem;
+  }
+
+  .demo-btn {
+    font-family: var(--mono);
+    font-size: 0.68rem;
+    background: rgba(255,255,255,0.04);
+    color: var(--muted);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.05em;
+  }
+
+  .demo-btn:hover, .demo-btn.active {
+    background: rgba(124,106,255,0.15);
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .demo-output {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 1.25rem;
+    min-height: 100px;
+  }
+
+  .demo-cluster-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--accent3);
+    text-transform: uppercase;
+    letter-spacing: 0.15em;
+    margin-bottom: 0.5rem;
+  }
+
+  .demo-cluster-name {
+    font-size: 1.1rem;
+    font-weight: 600;
+    margin-bottom: 0.75rem;
+  }
+
+  .demo-keywords {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+
+  .demo-kw {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    background: rgba(124,106,255,0.1);
+    color: var(--accent);
+    border: 1px solid rgba(124,106,255,0.2);
+    padding: 3px 8px;
+    border-radius: 4px;
+  }
+
+  /* ── FOOTER ──────────────────────────────────────────────────────── */
+  footer {
+    border-top: 1px solid var(--border);
+    padding: 2.5rem;
+    text-align: center;
+    font-family: var(--mono);
+    font-size: 0.7rem;
+    color: var(--muted);
+  }
+
+  footer span { color: var(--accent); }
+
+  /* ── DIVIDER ─────────────────────────────────────────────────────── */
+  .divider {
+    height: 1px;
+    background: linear-gradient(to right, transparent, var(--border), transparent);
+    max-width: 1100px;
+    margin: 0 auto;
+  }
+
+  /* ── BAR VIZ ─────────────────────────────────────────────────────── */
+  .bar-chart {
+    margin-top: 1.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .bar-row {
+    display: grid;
+    grid-template-columns: 80px 1fr 50px;
+    gap: 10px;
+    align-items: center;
+    opacity: 0;
+  }
+
+  .bar-row.visible { animation: fadeUp 0.4s ease forwards; }
+
+  .bar-label {
+    font-family: var(--mono);
+    font-size: 0.65rem;
+    color: var(--muted);
+    text-align: right;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .bar-track {
+    height: 20px;
+    background: rgba(255,255,255,0.04);
+    border-radius: 4px;
+    overflow: hidden;
+  }
+
+  .bar-fill {
+    height: 100%;
+    border-radius: 4px;
+    width: 0%;
+    transition: width 1.2s cubic-bezier(0.16,1,0.3,1);
+  }
+
+  .bar-val {
+    font-family: var(--mono);
+    font-size: 0.62rem;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+
+<!-- HERO -->
+<div class="hero">
+  <div class="hero-glow"></div>
+  <div class="hero-glow2"></div>
+  <div class="badge">NLP · Unsupervised Learning · Clustering</div>
+  <h1>Discovery & Classification of<br/><span class="hl">Customer Complaint Intents</span></h1>
+  <p class="hero-desc">An end-to-end NLP pipeline that transforms 21,000+ raw consumer complaints into 14 actionable intent clusters using TF-IDF, SVD, and K-Means.</p>
+  <div class="hero-stats">
+    <div class="stat">
+      <span class="stat-num" data-count="21526">0</span>
+      <span class="stat-label">Complaints</span>
+    </div>
+    <div class="stat">
+      <span class="stat-num" data-count="14">0</span>
+      <span class="stat-label">Intent Clusters</span>
+    </div>
+    <div class="stat">
+      <span class="stat-num" data-count="22">0</span>
+      <span class="stat-label">Data Columns</span>
+    </div>
+  </div>
+  <div class="scroll-hint">
+    <span>Scroll</span>
+    <div class="scroll-line"></div>
+  </div>
+</div>
+
+<div class="divider"></div>
+
+<!-- PIPELINE -->
+<section>
+  <p class="section-label">Methodology</p>
+  <h2>10-Step NLP Pipeline</h2>
+  <p class="section-sub">From raw CSV data to clustered intents — every step of the analysis workflow.</p>
+  <div class="pipeline">
+    <div class="step" data-delay="0">
+      <div class="step-num">01</div>
+      <div>
+        <div class="step-title">Import Libraries</div>
+        <div class="step-desc">scikit-learn, pandas, numpy, matplotlib, seaborn — the full ML stack loaded and verified.</div>
+        <span class="step-tag">sklearn</span><span class="step-tag">pandas</span><span class="step-tag">scipy</span>
+      </div>
+    </div>
+    <div class="step" data-delay="80">
+      <div class="step-num">02</div>
+      <div>
+        <div class="step-title">Load & Explore Dataset</div>
+        <div class="step-desc">21,526 complaints loaded from CSV across 22 columns. Median complaint length: 161 words, mean: 211 words.</div>
+        <span class="step-tag">21,526 rows</span><span class="step-tag">22 columns</span>
+      </div>
+    </div>
+    <div class="step" data-delay="160">
+      <div class="step-num">03</div>
+      <div>
+        <div class="step-title">Text Preprocessing (NLP)</div>
+        <div class="step-desc">Lowercasing, punctuation removal, stopword filtering, and lemmatisation to clean raw complaint narratives.</div>
+        <span class="step-tag">lemmatisation</span><span class="step-tag">stopwords</span>
+      </div>
+    </div>
+    <div class="step" data-delay="240">
+      <div class="step-num">04</div>
+      <div>
+        <div class="step-title">TF-IDF Vectorisation</div>
+        <div class="step-desc">Term Frequency–Inverse Document Frequency transforms text into a sparse numeric matrix capturing word importance per document.</div>
+        <span class="step-tag">TF-IDF</span><span class="step-tag">sparse matrix</span>
+      </div>
+    </div>
+    <div class="step" data-delay="320">
+      <div class="step-num">05</div>
+      <div>
+        <div class="step-title">Choosing Optimal Clusters</div>
+        <div class="step-desc">TruncatedSVD reduces to 100 components (33.81% variance explained). Elbow method + Silhouette + Davies-Bouldin tested for k = 4–14. Best: k = 14.</div>
+        <span class="step-tag">SVD</span><span class="step-tag">Silhouette</span><span class="step-tag">Davies-Bouldin</span>
+      </div>
+    </div>
+    <div class="step" data-delay="400">
+      <div class="step-num">06</div>
+      <div>
+        <div class="step-title">K-Means Clustering</div>
+        <div class="step-desc">14 complaint intent clusters formed. Cluster sizes range from 449 to 2,971 complaints, revealing natural complaint intent groupings.</div>
+        <span class="step-tag">K-Means</span><span class="step-tag">k=14</span>
+      </div>
+    </div>
+    <div class="step" data-delay="480">
+      <div class="step-num">07</div>
+      <div>
+        <div class="step-title">Hierarchical Clustering & Dendrogram</div>
+        <div class="step-desc">Agglomerative clustering with dendrogram visualisation confirms cluster hierarchy and validates K-Means groupings.</div>
+        <span class="step-tag">AgglomerativeClustering</span><span class="step-tag">dendrogram</span>
+      </div>
+    </div>
+    <div class="step" data-delay="560">
+      <div class="step-num">08</div>
+      <div>
+        <div class="step-title">DBSCAN Density Clustering</div>
+        <div class="step-desc">Density-based approach yielded 2 clusters with 0 noise points — confirming that complaints form dense, well-structured groups.</div>
+        <span class="step-tag">DBSCAN</span><span class="step-tag">2 clusters</span><span class="step-tag">0 noise</span>
+      </div>
+    </div>
+    <div class="step" data-delay="640">
+      <div class="step-num">09</div>
+      <div>
+        <div class="step-title">PCA vs t-SNE Visualisation</div>
+        <div class="step-desc">PCA explains 12.85% variance in 2D. t-SNE provides a non-linear 2D map to visually inspect cluster separability.</div>
+        <span class="step-tag">PCA</span><span class="step-tag">t-SNE</span>
+      </div>
+    </div>
+    <div class="step" data-delay="720">
+      <div class="step-num">10</div>
+      <div>
+        <div class="step-title">Cross-Validation vs Product Labels</div>
+        <div class="step-desc">Cluster distributions validated against known product categories (Credit Card, Vehicle Loan, etc.) using stacked bar cross-tabulation.</div>
+        <span class="step-tag">cross-validation</span><span class="step-tag">product labels</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- KEY METRICS -->
+<section>
+  <p class="section-label">Results</p>
+  <h2>Key Metrics</h2>
+  <div class="metrics-row">
+    <div class="metric-card" data-delay="0">
+      <span class="metric-value">33.81%</span>
+      <span class="metric-label">Variance Explained by SVD</span>
+    </div>
+    <div class="metric-card" data-delay="100">
+      <span class="metric-value">14</span>
+      <span class="metric-label">Optimal Clusters (k)</span>
+    </div>
+    <div class="metric-card" data-delay="200">
+      <span class="metric-value">12.85%</span>
+      <span class="metric-label">PCA 2D Variance</span>
+    </div>
+  </div>
+
+  <!-- Cluster Size Bar Chart -->
+  <p class="section-label" style="margin-top:2rem">Cluster Distribution</p>
+  <h2 style="font-size:1.5rem">Complaints per Cluster</h2>
+  <div class="bar-chart" id="barChart"></div>
+</section>
+
+<div class="divider"></div>
+
+<!-- CLUSTERS -->
+<section>
+  <p class="section-label">Intent Clusters</p>
+  <h2>14 Discovered Complaint Intents</h2>
+  <p class="section-sub">Each cluster represents a distinct complaint topic, derived from the top TF-IDF terms within that group.</p>
+  <div class="clusters-grid" id="clustersGrid"></div>
+</section>
+
+<div class="divider"></div>
+
+<!-- ALGORITHMS -->
+<section>
+  <p class="section-label">Algorithms Used</p>
+  <h2>Clustering Methods Compared</h2>
+  <p class="section-sub">Three unsupervised algorithms were applied and compared across the same dataset.</p>
+  <div class="algo-row">
+    <div class="algo-card" data-delay="0">
+      <div class="algo-name">K-Means</div>
+      <div class="algo-desc">Centroid-based clustering. Iterates to minimise within-cluster variance. Best for spherical, similar-size clusters.</div>
+      <div class="algo-result">✓ 14 clusters found<br/>✓ Primary method used<br/>✓ k selected via Silhouette</div>
+    </div>
+    <div class="algo-card" data-delay="120">
+      <div class="algo-name">Hierarchical</div>
+      <div class="algo-desc">Agglomerative bottom-up clustering with dendrogram. Reveals nested structure without pre-specifying k.</div>
+      <div class="algo-result">✓ Validated K-Means results<br/>✓ Dendrogram visualised<br/>✓ Cluster hierarchy confirmed</div>
+    </div>
+    <div class="algo-card" data-delay="240">
+      <div class="algo-name">DBSCAN</div>
+      <div class="algo-desc">Density-based algorithm. Finds arbitrary-shaped clusters and flags noise. No k required.</div>
+      <div class="algo-result">✓ 2 macro-clusters<br/>✓ 0 noise points<br/>✓ Confirms dense structure</div>
+    </div>
+  </div>
+</section>
+
+<div class="divider"></div>
+
+<!-- INTERACTIVE DEMO -->
+<section>
+  <p class="section-label">Interactive Explorer</p>
+  <h2>Explore Intent Clusters</h2>
+  <p class="section-sub">Select a cluster to see its identified intent and top keywords.</p>
+  <div class="demo-box">
+    <div class="demo-title">Cluster Intent Explorer</div>
+    <div class="demo-sub">Click any cluster to inspect its keywords and inferred complaint intent</div>
+    <div class="demo-select" id="demoSelect"></div>
+    <div class="demo-output" id="demoOutput">
+      <div style="color:var(--muted);font-family:var(--mono);font-size:0.75rem;text-align:center;padding-top:2rem">Select a cluster above ↑</div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  Built to showcase <span>Complaint Intent Analysis</span> · NLP · Unsupervised Learning · Python
+</footer>
+
+<script>
+const clusterData = [
+  { id: 0, count: 449,  color: '#7c6aff', intent: 'Cash App / Digital Payment Disputes', keywords: ['cash','app','account','money','funds','transaction','refund','dispute'] },
+  { id: 1, count: 2507, color: '#ff6a8a', intent: 'Inaccurate Credit Reporting (FCRA)', keywords: ['reporting','credit','report','information','inaccurate','reported','accounts','fcra','consumer'] },
+  { id: 2, count: 663,  color: '#4af0c4', intent: 'Identity Theft & Fraudulent Accounts', keywords: ['identity','theft','fraudulent','credit','report','account','ftc','reporting'] },
+  { id: 3, count: 2971, color: '#ffb74d', intent: 'Debt Collection Harassment', keywords: ['called','company','told','said','money','sent','phone','debt'] },
+  { id: 4, count: 1398, color: '#64b5f6', intent: 'Credit/Debit Card Fraud Charges', keywords: ['card','credit','bank','citi','called','debit','charges','fraud','told'] },
+  { id: 5, count: 468,  color: '#ce93d8', intent: 'Legal Rights & Credit Report Disputes', keywords: ['usc','accurate','entries','report','entitled','pursuant','verified','removed'] },
+  { id: 6, count: 2179, color: '#80cbc4', intent: 'PayPal / Merchant Unauthorised Transactions', keywords: ['dispute','merchant','transactions','paypal','unauthorized','refund','bank','charge'] },
+  { id: 7, count: 1881, color: '#ffcc02', intent: 'Mortgage & Vehicle Loan Servicing', keywords: ['loan','mortgage','escrow','vehicle','payments','servicing','insurance','foreclosure','servicer'] },
+  { id: 8, count: 1033, color: '#ef9a9a', intent: 'Collector Disclosure & FCRA Violations', keywords: ['falsely','credit','reporting','research','collector','disclosure','violation','rights'] },
+  { id: 9, count: 811,  color: '#a5d6a7', intent: 'Wells Fargo Account Fraud', keywords: ['wells','fargo','account','fraud','bank','claim','funds','card','transactions'] },
+  { id: 10,count: 2575, color: '#90caf9', intent: 'Bank Account Access & Fund Issues', keywords: ['bank','account','funds','check','money','access','america','closed','deposit','checking'] },
+  { id: 11,count: 1576, color: '#f48fb1', intent: 'Late Payment Fees & Account Balances', keywords: ['payment','late','payments','balance','credit','paid','fees','time','fee'] },
+  { id: 12,count: 2471, color: '#ffe082', intent: 'Debt Collection Validation Requests', keywords: ['debt','collection','validation','alleged','account','reporting','credit','original','provide'] },
+  { id: 13,count: 544,  color: '#b39ddb', intent: 'FDCPA Debt Verification & Legal Rights', keywords: ['debt','verification','fdcpa','agreement','original','instrument','exercising','licensed','validity'] }
+];
+
+// --- Render Cluster Cards ---
+const grid = document.getElementById('clustersGrid');
+clusterData.forEach((c, i) => {
+  const card = document.createElement('div');
+  card.className = 'cluster-card';
+  card.style.animationDelay = (i * 50) + 'ms';
+  card.innerHTML = `
+    <div class="cluster-header">
+      <div class="cluster-dot" style="background:${c.color};box-shadow:0 0 8px ${c.color}66"></div>
+      <span class="cluster-id">CLUSTER ${String(c.id).padStart(2,'0')}</span>
+    </div>
+    <div class="cluster-intent">${c.intent}</div>
+    <div class="cluster-keywords">${c.keywords.slice(0,6).map(k => `<span class="kw">${k}</span>`).join('')}</div>
+    <div class="cluster-count">${c.count.toLocaleString()} complaints</div>
+  `;
+  grid.appendChild(card);
+});
+
+// --- Render Bar Chart ---
+const maxCount = Math.max(...clusterData.map(c => c.count));
+const barChart = document.getElementById('barChart');
+clusterData.forEach((c, i) => {
+  const row = document.createElement('div');
+  row.className = 'bar-row';
+  row.style.animationDelay = (i * 50) + 'ms';
+  const pct = (c.count / maxCount * 100).toFixed(1);
+  row.innerHTML = `
+    <div class="bar-label">Cluster ${c.id}</div>
+    <div class="bar-track">
+      <div class="bar-fill" data-width="${pct}" style="background:linear-gradient(90deg,${c.color}99,${c.color})"></div>
+    </div>
+    <div class="bar-val">${c.count.toLocaleString()}</div>
+  `;
+  barChart.appendChild(row);
+});
+
+// --- Render Demo Buttons ---
+const demoSelect = document.getElementById('demoSelect');
+clusterData.forEach(c => {
+  const btn = document.createElement('button');
+  btn.className = 'demo-btn';
+  btn.textContent = `C${c.id}`;
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.demo-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const out = document.getElementById('demoOutput');
+    out.innerHTML = `
+      <div class="demo-cluster-label">Cluster ${String(c.id).padStart(2,'0')} · ${c.count.toLocaleString()} complaints</div>
+      <div class="demo-cluster-name" style="color:${c.color}">${c.intent}</div>
+      <div class="demo-keywords">${c.keywords.map(k => `<span class="demo-kw">${k}</span>`).join('')}</div>
+    `;
+  });
+  demoSelect.appendChild(btn);
+});
+
+// --- Count-up Animation ---
+function countUp(el) {
+  const target = parseInt(el.dataset.count, 10);
+  let start = 0;
+  const duration = 1600;
+  const step = Math.ceil(target / (duration / 16));
+  const timer = setInterval(() => {
+    start = Math.min(start + step, target);
+    el.textContent = start.toLocaleString();
+    if (start >= target) clearInterval(timer);
+  }, 16);
+}
+
+// --- Intersection Observer ---
+const observer = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const el = entry.target;
+      const delay = el.dataset.delay || 0;
+      setTimeout(() => el.classList.add('visible'), +delay);
+      // Animate bars
+      el.querySelectorAll && el.querySelectorAll('.bar-fill').forEach(b => {
+        setTimeout(() => { b.style.width = b.dataset.width + '%'; }, +delay + 200);
+      });
+      observer.unobserve(el);
+    }
+  });
+}, { threshold: 0.1 });
+
+document.querySelectorAll('.step, .cluster-card, .metric-card, .algo-card, .bar-row').forEach(el => observer.observe(el));
+
+// Bar fills triggered by bar-row visibility
+const barObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      const delay = parseInt(entry.target.style.animationDelay) || 0;
+      setTimeout(() => {
+        entry.target.classList.add('visible');
+        const fill = entry.target.querySelector('.bar-fill');
+        if (fill) setTimeout(() => { fill.style.width = fill.dataset.width + '%'; }, 300);
+      }, delay);
+      barObserver.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.1 });
+
+document.querySelectorAll('.bar-row').forEach(el => barObserver.observe(el));
+
+// Count-up on scroll
+const countObserver = new IntersectionObserver((entries) => {
+  entries.forEach(entry => {
+    if (entry.isIntersecting) {
+      entry.target.querySelectorAll('[data-count]').forEach(countUp);
+      countObserver.unobserve(entry.target);
+    }
+  });
+}, { threshold: 0.5 });
+
+document.querySelectorAll('.hero-stats').forEach(el => countObserver.observe(el));
+</script>
+</body>
+</html>
